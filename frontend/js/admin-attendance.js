@@ -29,7 +29,7 @@
 
   window.openAttendanceEditor = (recordId) => {
     if (!isAdmin()) return alert('Admin access is required.');
-    const record = window.attendanceRecordCache?.get(recordId);
+    const record = window.attendanceRecordCache?.get(String(recordId));
     if (!record) return alert('Record is no longer available. Reload the attendance list.');
     document.getElementById('attendanceRecordId').value = record._id;
     document.getElementById('attendanceEditUserId').value = record.userId || '';

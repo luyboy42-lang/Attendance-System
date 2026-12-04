@@ -20,7 +20,10 @@ async function refreshDailyQRCode() {
   lastQrRefreshAttemptAt = Date.now();
 
   try {
-    const response = await fetch(window.apiUrl('/api/attendance/daily-qr'), { cache: 'no-store' });
+    const response = await fetch(window.apiUrl('/api/attendance/daily-qr'), {
+      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+      cache: 'no-store'
+    });
     if (!response.ok) {
       const message = response.status === 404
         ? 'QR endpoint not found. Restart the backend server.'

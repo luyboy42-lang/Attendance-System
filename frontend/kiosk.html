@@ -3,6 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <script>
+    (() => {
+      try {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        if (!localStorage.getItem('token') || String(user.role || '').toLowerCase() !== 'admin') {
+          window.location.replace('index.html');
+        }
+      } catch {
+        window.location.replace('index.html');
+      }
+    })();
+  </script>
   <title>Gate Dynamic QR Kiosk Display</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>

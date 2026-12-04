@@ -2,6 +2,7 @@
 <html lang="km" class="h-full bg-slate-950 text-slate-100">
 
 <head>
+  <meta charset="UTF-8">
   <script src="js/api-config.js"></script>
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -27,16 +28,17 @@
       #tabReports .glass-panel { color: #111 !important; background: #fff !important; border: 0 !important; box-shadow: none !important; }
       #tabReports h3, #tabReports p, #tabReports th, #tabReports td { color: #111 !important; }
       #tabReports .report-controls, #reportStatus { display: none !important; }
-      #tabReports > .admin-only { display: none !important; }
-      #monthlyReport { display: block !important; }
-      #monthlyReport table { border-collapse: collapse; }
-      #monthlyReport th, #monthlyReport td { border: 1px solid #bbb; }
+      #tabReports table { border-collapse: collapse; }
+      #tabReports th, #tabReports td { border: 1px solid #bbb; }
+      #monthlyRecordsBody .report-original-action { display: none !important; }
     }
   </style>
 
-  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Portal - Universal Attendance System</title>
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <title>Admin Portal | Smart Attendance System</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -110,9 +112,9 @@
 
         <select onchange="window.location.href=this.value"
           class="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-lg px-3 py-1.5 font-medium focus:ring-2 focus:ring-brand-500 outline-none cursor-pointer">
-          <option value="admin.html" selected>📊 Portal: Admin Management</option>
+          <option id="adminPortalOption" value="admin.html" selected>📊 Portal: Admin Management</option>
           <option value="index.html">📱 App: User (Student/Staff)</option>
-          <option value="kiosk.html">🖥️ Display: Gate Dynamic QR Kiosk</option>
+          <option id="kioskPortalOption" value="kiosk.html">🖥️ Display: Gate Dynamic QR Kiosk</option>
         </select>
       </div>
     </div>
@@ -145,23 +147,34 @@
 
     <!-- TAB 1: DASHBOARD -->
     <div id="tabDashboard" class="space-y-6">
+      <div class="flex gap-2" role="group" aria-label="Attendance period">
+        <button id="analyticsDayBtn" type="button" onclick="selectAnalyticsPeriod('day')" class="px-3 py-2 rounded-lg text-xs font-semibold">Today</button>
+        <button id="analyticsMonthBtn" type="button" onclick="selectAnalyticsPeriod('month')" class="px-3 py-2 rounded-lg text-xs font-semibold">Monthly Data</button>
+        <button id="analyticsYearBtn" type="button" onclick="selectAnalyticsPeriod('year')" class="px-3 py-2 rounded-lg text-xs font-semibold">Yearly Data</button>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="glass-panel p-5 rounded-2xl border border-slate-800 flex items-center justify-between"><div><p id="analyticsRegisteredLabel" class="text-xs font-medium text-slate-400">Total Registered</p><h3 id="totalRegisteredCount" class="text-3xl font-bold text-white mt-1">0</h3></div><i data-lucide="users" class="w-6 h-6 text-indigo-400"></i></div>
         <div class="glass-panel p-5 rounded-2xl border border-slate-800 flex items-center justify-between"><div><p id="analyticsPresentLabel" class="text-xs font-medium text-slate-400">Present (On Time)</p><h3 id="analyticsPresentCount" class="text-3xl font-bold text-emerald-400 mt-1">0</h3></div><i data-lucide="user-check" class="w-6 h-6 text-emerald-400"></i></div>
         <div class="glass-panel p-5 rounded-2xl border border-slate-800 flex items-center justify-between"><div><p id="analyticsAbsentLabel" class="text-xs font-medium text-slate-400">Absent Workdays</p><h3 id="analyticsAbsentCount" class="text-3xl font-bold text-rose-400 mt-1">0</h3></div><i data-lucide="user-x" class="w-6 h-6 text-rose-400"></i></div>
         <div class="glass-panel p-5 rounded-2xl border border-slate-800 flex items-center justify-between"><div><p id="analyticsLateLabel" class="text-xs font-medium text-slate-400">Late Arrivals</p><h3 id="analyticsLateCount" class="text-3xl font-bold text-amber-400 mt-1">0</h3></div><i data-lucide="clock" class="w-6 h-6 text-amber-400"></i></div>
       </div>
+      <section id="dailyAttendancePanel" class="glass-panel rounded-2xl p-6 border border-slate-800 space-y-4">
+        <div><h3 id="dailyAttendanceTitle" class="text-base font-semibold text-white">Today’s Attendance</h3><p id="dailyAttendanceDate" class="text-xs text-slate-400 mt-1"></p></div>
+        <div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-300"><thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-3">User</th><th class="p-3">User ID</th><th class="p-3">Check-In</th><th class="p-3">Check-Out</th><th class="p-3">Status</th></tr></thead><tbody id="dailyAttendanceBody" class="divide-y divide-slate-800"></tbody></table></div>
+      </section>
+      <div id="analyticsSummary" class="hidden space-y-6">
       <div class="glass-panel rounded-2xl p-6 border border-slate-800 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div><h3 id="analyticsTableTitle" class="text-base font-semibold text-white">Monthly Attendance by User</h3><p id="analyticsCaption" class="text-xs text-slate-400 mt-1">Present means on time. Late means after 08:00 AM. Absence counts weekdays without a scan.</p></div>
           <div class="flex flex-wrap items-end gap-2">
-            <div class="flex rounded-xl border border-slate-700 p-1 bg-slate-900"><button id="analyticsMonthBtn" type="button" onclick="selectAnalyticsPeriod('month')" class="px-3 py-2 rounded-lg text-xs font-semibold">Monthly Data</button><button id="analyticsYearBtn" type="button" onclick="selectAnalyticsPeriod('year')" class="px-3 py-2 rounded-lg text-xs font-semibold">Yearly Data</button></div>
             <input id="analyticsMonthInput" type="month" class="bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs">
             <select id="analyticsYearInput" class="hidden bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs"></select>
             <button type="button" onclick="loadAttendanceAnalytics()" class="py-2 px-4 bg-brand-600 hover:bg-brand-500 text-white font-semibold rounded-lg text-xs">Load</button>
           </div>
         </div>
         <div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-300"><thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-3">User</th><th class="p-3">User ID</th><th class="p-3">Present</th><th class="p-3">Absent</th><th class="p-3">Late</th><th class="p-3">Total Scans</th></tr></thead><tbody id="analyticsUsersBody" class="divide-y divide-slate-800"></tbody></table></div>
+      </div>
       </div>
     </div>
 
@@ -230,17 +243,32 @@
 
     <!-- TAB 4: REPORTS -->
     <div id="tabReports" class="hidden space-y-6">
-      <div class="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
-        <h3 class="text-base font-semibold text-white">Generate Attendance Reports</h3>
-        <div class="flex flex-wrap items-end gap-3 pt-2 report-controls">
-          <label class="text-xs text-slate-400">Report month
+      <div class="flex flex-wrap items-center justify-between gap-3 report-controls">
+        <div class="flex gap-2" role="group" aria-label="Report period">
+          <button id="reportDayBtn" type="button" onclick="selectReportPeriod('day')" class="px-3 py-2 rounded-lg text-xs font-semibold">Daily Data</button>
+          <button id="reportMonthBtn" type="button" onclick="selectReportPeriod('month')" class="px-3 py-2 rounded-lg text-xs font-semibold">Monthly Data</button>
+          <button id="reportYearBtn" type="button" onclick="selectReportPeriod('year')" class="px-3 py-2 rounded-lg text-xs font-semibold">Yearly Data</button>
+        </div>
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="text-xs text-slate-400">Search User ID
+            <input id="reportSearchId" type="search" placeholder="e.g. EMP-001" onkeydown="if (event.key === 'Enter') searchReportById()" class="mt-1 block w-36 bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2">
+          </label>
+          <button type="button" onclick="searchReportById()" class="py-2.5 px-4 bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-xl text-xs">Search ID</button>
+          <label id="reportDateLabel" class="hidden text-xs text-slate-400">Report date
+            <input id="reportDate" type="date" onchange="loadMonthlyReport()" class="mt-1 block bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2">
+          </label>
+          <label id="reportMonthLabel" class="hidden text-xs text-slate-400">Report month
             <input id="reportMonth" type="month" class="mt-1 block bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2">
           </label>
+          <label id="reportYearLabel" class="hidden text-xs text-slate-400">Report year
+            <select id="reportYear" class="mt-1 block bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2"></select>
+          </label>
           <button type="button" onclick="loadMonthlyReport()" class="py-2.5 px-5 bg-brand-600 hover:bg-brand-500 text-white font-semibold rounded-xl text-xs">Load report</button>
+          <button id="toggleRawAttendanceButton" type="button" onclick="toggleRawAttendanceData()" class="py-2.5 px-4 bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-xl text-xs">Show original data</button>
           <button type="button" onclick="window.print()" class="py-2.5 px-5 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl text-xs shadow-lg">Print / Save PDF</button>
         </div>
-        <p id="reportStatus" class="text-xs text-slate-400" aria-live="polite"></p>
       </div>
+      <p id="reportStatus" class="text-xs text-slate-400 report-controls" aria-live="polite"></p>
       <div id="monthlyReport" class="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
         <div>
           <h3 id="reportTitle" class="text-base font-semibold text-white">Monthly Attendance Report</h3>
@@ -248,16 +276,7 @@
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs text-slate-300">
-            <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-3">User</th><th class="p-3">User ID</th><th class="p-3">Days Present</th><th class="p-3">Attendance Dates</th></tr></thead>
-            <tbody id="monthlyReportBody" class="divide-y divide-slate-800"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4 admin-only">
-        <h3 class="text-base font-semibold text-white">Attendance Records — Admin Corrections</h3>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs text-slate-300">
-            <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-3">Date</th><th class="p-3">User</th><th class="p-3">User ID</th><th class="p-3">Check-In</th><th class="p-3">Check-Out</th><th class="p-3 text-right">Actions</th></tr></thead>
+            <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-3">Date</th><th class="p-3">Scan Status</th><th class="p-3">User</th><th class="p-3">User ID</th><th class="p-3">Check-In</th><th class="p-3">Check-Out</th><th class="p-3 report-original-action hidden">Actions</th></tr></thead>
             <tbody id="monthlyRecordsBody" class="divide-y divide-slate-800"></tbody>
           </table>
         </div>
@@ -280,6 +299,13 @@
         <div id="locationSearchResults" class="hidden space-y-1" aria-live="polite"></div>
         <p id="locationSearchStatus" class="text-xs text-slate-400" aria-live="polite"></p>
         <div id="mapPicker"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="startFenceDrawing" type="button" onclick="startFenceDrawing()" class="py-2 px-4 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-lg">Draw boundary</button>
+          <button id="finishFenceDrawing" type="button" onclick="finishFenceDrawing()" disabled class="py-2 px-4 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white text-xs font-semibold rounded-lg">Finish boundary</button>
+          <button id="clearFenceDrawing" type="button" onclick="clearFenceDrawing()" class="py-2 px-4 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg">Clear boundary</button>
+          <span id="fenceDrawingStatus" class="text-xs text-slate-400" aria-live="polite">Click “Draw boundary”, then click map corners around the attendance area.</span>
+        </div>
+        <p id="mapTileStatus" class="hidden text-xs text-amber-300" role="status" aria-live="polite"></p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
           <div>
             <label class="block text-xs text-slate-400 mb-1">Latitude</label>
@@ -292,7 +318,7 @@
               class="w-full bg-slate-900 border border-slate-800 text-xs text-white rounded-xl p-2.5 outline-none">
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Allowed Radius (Meters)</label>
+          <label class="block text-xs text-slate-400 mb-1">Maximum GPS Accuracy (Meters)</label>
             <input type="number" id="geoRadius" value="500"
               class="w-full bg-slate-900 border border-slate-800 text-xs text-white rounded-xl p-2.5 outline-none">
           </div>
@@ -423,6 +449,18 @@
         badge.innerText = 'Role: ' + (currentUser ? currentUser.role : 'Guest/User');
       }
 
+      const portalOption = document.getElementById('adminPortalOption');
+      const kioskOption = document.getElementById('kioskPortalOption');
+      if (!isCurrentUserAdmin()) {
+        if (portalOption) portalOption.textContent = '📊 Analytics Dashboard';
+        if (kioskOption) kioskOption.hidden = true;
+        ['tabBtnUsers', 'tabBtnLogs', 'tabBtnReports', 'tabBtnSettings'].forEach((id) => {
+          const button = document.getElementById(id);
+          if (button) button.style.display = 'none';
+        });
+        document.getElementById('tabDashboard').classList.remove('hidden');
+      }
+
       // ប្រសិនបើមិនមែនជា Admin ទេ ធ្វើការលាក់ប៊ូតុង Add User និង Column Actions ក្នុងตារាង
       if (!isCurrentUserAdmin()) {
         const btnAdd = document.getElementById('btnAddUser');
@@ -433,24 +471,62 @@
         });
         document.querySelectorAll('.admin-only').forEach((element) => { element.style.display = 'none'; });
       }
-      applyGeofenceAccess();
-      document.getElementById('locationSearchInput').addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          searchMapLocation();
-        }
-      });
-
       initializeAnalyticsFilters();
-      loadUsers();
-      geofenceSettingsPromise = loadGeofenceSettings();
+      if (isCurrentUserAdmin()) {
+        applyGeofenceAccess();
+        document.getElementById('locationSearchInput').addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            searchMapLocation();
+          }
+        });
+        loadUsers();
+        geofenceSettingsPromise = loadGeofenceSettings();
+      }
     });
 
     let map = null;
     let marker = null;
     let circle = null;
+    let fencePolygon = null;
+    let fencePoints = [];
+    let isDrawingFence = false;
     let geofenceSettingsPromise = null;
     let lastLocationSearchAt = 0;
+
+    function renderFencePolygon(points = fencePoints) {
+      if (fencePolygon) map.removeLayer(fencePolygon);
+      fencePolygon = points.length >= 3 ? L.polygon(points, { color: '#6366f1', fillColor: '#6366f1', fillOpacity: 0.25, weight: 3 }).addTo(map) : null;
+      if (points.length >= 3) circle?.setStyle({ opacity: 0, fillOpacity: 0 });
+      else circle?.setStyle({ opacity: 1, fillOpacity: 0.2 });
+    }
+    function normalizeFencePoints(points) {
+      if (Array.isArray(points)) return points;
+      if (points && typeof points === 'object') {
+        return Object.keys(points).filter((key) => /^\d+$/.test(key))
+          .sort((a, b) => Number(a) - Number(b)).map((key) => points[key]);
+      }
+      return [];
+    }
+    function startFenceDrawing() {
+      if (!isCurrentUserAdmin() || !map) return;
+      isDrawingFence = true; fencePoints = []; renderFencePolygon();
+      document.getElementById('finishFenceDrawing').disabled = false;
+      document.getElementById('fenceDrawingStatus').textContent = 'Click at least 3 points around the area. Click Finish boundary when done.';
+    }
+    function finishFenceDrawing() {
+      if (fencePoints.length < 3) { document.getElementById('fenceDrawingStatus').textContent = 'Add at least 3 boundary points.'; return; }
+      isDrawingFence = false;
+      document.getElementById('finishFenceDrawing').disabled = true;
+      renderFencePolygon();
+      document.getElementById('fenceDrawingStatus').textContent = `Boundary ready (${fencePoints.length} points). Save Settings to apply it.`;
+    }
+    function clearFenceDrawing() {
+      if (!isCurrentUserAdmin()) return;
+      isDrawingFence = false; fencePoints = []; renderFencePolygon();
+      document.getElementById('finishFenceDrawing').disabled = true;
+      document.getElementById('fenceDrawingStatus').textContent = 'Boundary cleared. Draw a new boundary or save to use the radius circle.';
+    }
 
     async function searchMapLocation() {
       if (!isCurrentUserAdmin()) return;
@@ -591,9 +667,15 @@
           document.getElementById('geoLat').value = config.latitude;
           document.getElementById('geoLng').value = config.longitude;
           document.getElementById('geoRadius').value = config.radius;
+          const savedPoints = normalizeFencePoints(config.polygon);
+          if (savedPoints.length >= 3) {
+            fencePoints = savedPoints.map((point) => [Number(point.latitude), Number(point.longitude)]);
+            document.getElementById('fenceDrawingStatus').textContent = `Saved boundary loaded (${fencePoints.length} points). Draw boundary to replace it.`;
+          }
         }
       } catch (error) {
         console.error('Could not load geofence settings:', error);
+        document.getElementById('fenceDrawingStatus').textContent = `Could not load saved boundary: ${error.message}`;
       }
     }
 
@@ -637,17 +719,29 @@
       const initialRadius = parseInt(radiusInput.value) || 500;
 
       if (!map) {
-        map = L.map('mapPicker', { maxZoom: 23 }).setView([initialLat, initialLng], 18);
+        map = L.map('mapPicker', { maxZoom: 19 }).setView([initialLat, initialLng], 16);
 
         const streetMapLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxNativeZoom: 19,
-          maxZoom: 22,
+          maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
         });
         const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-          maxNativeZoom: 23,
-          maxZoom: 23,
+          // Imagery coverage varies by location; cap native requests and upscale
+          // available tiles instead of requesting empty high-zoom tiles.
+          maxNativeZoom: 17,
+          maxZoom: 19,
           attribution: 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community'
+        });
+        satelliteLayer.on('tileerror', () => {
+          if (!map.hasLayer(satelliteLayer)) return;
+          map.removeLayer(satelliteLayer);
+          streetMapLayer.addTo(map);
+          const tileStatus = document.getElementById('mapTileStatus');
+          if (tileStatus) {
+            tileStatus.textContent = 'Satellite imagery is unavailable at this location or zoom. Switched to Street map.';
+            tileStatus.classList.remove('hidden');
+          }
         });
         streetMapLayer.addTo(map);
         L.control.layers({
@@ -663,6 +757,7 @@
           fillOpacity: 0.2,
           radius: initialRadius
         }).addTo(map);
+        if (fencePoints.length >= 3) renderFencePolygon();
 
         marker.on('dragend', function (e) {
           if (!isCurrentUserAdmin()) return;
@@ -674,6 +769,12 @@
 
         map.on('click', function (e) {
           if (!isCurrentUserAdmin()) return;
+          if (isDrawingFence) {
+            fencePoints.push([e.latlng.lat, e.latlng.lng]);
+            renderFencePolygon();
+            document.getElementById('fenceDrawingStatus').textContent = `${fencePoints.length} points added.`;
+            return;
+          }
           marker.setLatLng(e.latlng);
           circle.setLatLng(e.latlng);
           latInput.value = e.latlng.lat.toFixed(6);
@@ -705,7 +806,9 @@
           circle.setLatLng([lat, lng]);
           map.setView([lat, lng]);
         }
-        if (Number.isFinite(radius) && radius > 0) circle.setRadius(radius);
+        if (Number.isFinite(radius) && radius > 0) {
+          circle.setRadius(radius);
+        }
       }
     }
 
@@ -714,22 +817,50 @@
         alert('សូមអភ័យទោស! មានតែ Admin ទេដែលអាចកែប្រែ Geofence បាន។');
         return;
       }
-      const latitude = Number(document.getElementById('geoLat').value);
+        const latitude = Number(document.getElementById('geoLat').value);
       const longitude = Number(document.getElementById('geoLng').value);
       const radius = Number(document.getElementById('geoRadius').value);
+      if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+          !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
+          !Number.isFinite(radius) || radius < 1 || radius > 50000) {
+        alert('Enter valid latitude/longitude and a GPS accuracy value between 1 and 50000 meters.');
+        return;
+      }
+
+      const saveButton = document.getElementById('saveGeofenceButton');
+      const originalButtonText = saveButton?.textContent.trim() || 'Save Settings';
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = 'Saving…';
+      }
       try {
+        const polygon = fencePoints.length >= 3
+          ? fencePoints.map(([lat, lng]) => ({ latitude: lat, longitude: lng }))
+          : null;
         const response = await fetch(window.apiUrl('/api/attendance/geofence'), {
-          method: 'PUT', headers: authHeaders(), body: JSON.stringify({ latitude, longitude, radius })
+          method: 'PUT', headers: authHeaders(), body: JSON.stringify({ latitude, longitude, radius, polygon })
         });
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.message || 'Could not save geofence settings.');
-        alert(`Geofence settings saved.\nLatitude: ${latitude}\nLongitude: ${longitude}\nRadius: ${radius}m`);
+        if (polygon) {
+          const persistedPoints = normalizeFencePoints(result.polygon);
+          const confirmedPoints = persistedPoints.length === polygon.length ? persistedPoints : polygon;
+          fencePoints = confirmedPoints.map((point) => [Number(point.latitude), Number(point.longitude)]);
+          renderFencePolygon();
+        }
+        alert(polygon ? `Geofence boundary saved (${polygon.length} points).` : `Geofence settings saved.\nLatitude: ${latitude}\nLongitude: ${longitude}\nRadius: ${radius}m`);
       } catch (error) {
+        console.error('Could not save geofence settings:', error);
         alert(error.message);
+      } finally {
+        if (saveButton) {
+          saveButton.disabled = false;
+          saveButton.textContent = originalButtonText;
+        }
       }
     }
 
-    let analyticsPeriod = 'month';
+    let analyticsPeriod = 'day';
     function initializeAnalyticsFilters() {
       const now = new Date();
       const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(now);
@@ -743,11 +874,17 @@
         option.textContent = String(optionYear);
         yearSelect.append(option);
       }
-      selectAnalyticsPeriod('month');
+      selectAnalyticsPeriod('day');
     }
 
     function selectAnalyticsPeriod(period) {
-      analyticsPeriod = period === 'year' ? 'year' : 'month';
+      analyticsPeriod = ['day', 'year'].includes(period) ? period : 'month';
+      const isDaily = analyticsPeriod === 'day';
+      document.getElementById('dailyAttendancePanel').classList.toggle('hidden', !isDaily);
+      document.getElementById('analyticsSummary').classList.toggle('hidden', isDaily);
+      document.getElementById('analyticsDayBtn').className = isDaily
+        ? 'px-3 py-2 rounded-lg text-xs font-semibold bg-brand-600 text-white'
+        : 'px-3 py-2 rounded-lg text-xs font-semibold text-slate-400';
       document.getElementById('analyticsMonthInput').classList.toggle('hidden', analyticsPeriod !== 'month');
       document.getElementById('analyticsYearInput').classList.toggle('hidden', analyticsPeriod !== 'year');
       document.getElementById('analyticsMonthBtn').className = analyticsPeriod === 'month'
@@ -756,7 +893,78 @@
       document.getElementById('analyticsYearBtn').className = analyticsPeriod === 'year'
         ? 'px-3 py-2 rounded-lg text-xs font-semibold bg-brand-600 text-white'
         : 'px-3 py-2 rounded-lg text-xs font-semibold text-slate-400';
-      loadAttendanceAnalytics();
+      if (isDaily) loadTodayAttendance();
+      else loadAttendanceAnalytics();
+    }
+
+    async function loadTodayAttendance() {
+      const body = document.getElementById('dailyAttendanceBody');
+      body.replaceChildren();
+      const date = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(new Date());
+      document.getElementById('dailyAttendanceDate').textContent = date;
+      try {
+        const isAdmin = isCurrentUserAdmin();
+        const endpoint = isAdmin ? '/api/attendance/today' : '/api/attendance';
+        const response = await fetch(window.apiUrl(endpoint), {
+          headers: authHeaders(), cache: 'no-store'
+        });
+        let result = await readApiResponse(response);
+        if (!response.ok) throw new Error(result.message || 'Could not load today’s attendance.');
+        if (!isAdmin) {
+          const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+          const todayRecords = result.filter((record) => record.date === date);
+          result = todayRecords.map((record) => ({
+            ...record,
+            fullName: currentUser.fullName || currentUser.name || 'My Attendance',
+            userId: currentUser.userId || record.userId || '—'
+          }));
+        }
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const onTimeCount = result.filter((record) => timeToMinutes(record.checkInTime) <= 8 * 60).length;
+        const lateCount = result.filter((record) => timeToMinutes(record.checkInTime) > 8 * 60).length;
+        const totalPeople = isAdmin
+          ? usersCache.filter((user) => String(user.role || '').toLowerCase() !== 'admin').length
+          : (currentUser.userId ? 1 : 0);
+        document.getElementById('analyticsRegisteredLabel').textContent = isAdmin ? 'Total Users' : 'My Account';
+        document.getElementById('totalRegisteredCount').textContent = String(totalPeople);
+        document.getElementById('analyticsPresentLabel').textContent = 'Present (On Time)';
+        document.getElementById('analyticsPresentCount').textContent = String(onTimeCount);
+        document.getElementById('analyticsLateLabel').textContent = 'Late Arrivals';
+        document.getElementById('analyticsLateCount').textContent = String(lateCount);
+        document.getElementById('analyticsAbsentLabel').textContent = 'Absent Today';
+        document.getElementById('analyticsAbsentCount').textContent = '—';
+        if (!result.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.colSpan = 5;
+          cell.className = 'p-5 text-center text-slate-400';
+          cell.textContent = 'No attendance scans recorded today.';
+          row.append(cell);
+          body.append(row);
+          return;
+        }
+        result.forEach((record) => {
+          const row = document.createElement('tr');
+          const values = [record.fullName, record.userId, record.checkInTime || '—', record.checkOutTime || '—', record.checkOutTime ? 'Checked out' : 'Checked in'];
+          values.forEach((value) => {
+            const cell = document.createElement('td');
+            cell.className = 'p-3';
+            cell.textContent = value;
+            row.append(cell);
+          });
+          body.append(row);
+        });
+      } catch (error) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.className = 'p-5 text-center text-rose-300';
+        cell.textContent = error.message || 'Could not load today’s attendance.';
+        row.append(cell);
+        body.append(row);
+      }
     }
 
     async function loadAttendanceAnalytics() {
@@ -777,6 +985,17 @@
         });
         const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.message || 'Could not load attendance analytics.');
+        const uniqueUsers = new Map();
+        (Array.isArray(result.users) ? result.users : []).forEach((user) => {
+          const identity = String(user.userId || user.fullName || '');
+          if (!uniqueUsers.has(identity)) uniqueUsers.set(identity, user);
+        });
+        result.users = [...uniqueUsers.values()];
+        result.totals = result.users.reduce((totals, user) => ({
+          present: totals.present + Number(user.present || 0),
+          absent: totals.absent + Number(user.absent || 0),
+          late: totals.late + Number(user.late || 0)
+        }), { present: 0, absent: 0, late: 0 });
         const periodLabel = analyticsPeriod === 'month'
           ? new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' }).format(new Date(value + '-01T12:00:00+07:00'))
           : value;
@@ -939,7 +1158,7 @@
           headers: authHeaders(),
           body: JSON.stringify(payload)
         });
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.message || `Request failed (${response.status})`);
 
         const wasEditing = Boolean(editingUserId);
@@ -961,7 +1180,7 @@
           method: 'DELETE',
           headers: authHeaders()
         });
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok) throw new Error(result.message || `Request failed (${response.status})`);
         await loadUsers();
         alert('User deleted successfully.');
@@ -980,7 +1199,11 @@
         if (!tbody) return;
 
         tbody.replaceChildren();
-        window.attendanceRecordCache = new Map(logs.map((log) => [log._id, log]));
+        const attendanceCache = window.attendanceRecordCache instanceof Map
+          ? window.attendanceRecordCache
+          : new Map();
+        logs.forEach((log) => attendanceCache.set(String(log._id), log));
+        window.attendanceRecordCache = attendanceCache;
         if (!logs.length) {
           const row = document.createElement('tr');
           const cell = document.createElement('td');
@@ -1024,65 +1247,186 @@
 
     // ឱ្យវា rerun ទិន្នន័យស្វ័យប្រវត្តិរៀងរាល់ 3 វិនាទីម្តង (Real-time feel)
 
-    function renderMonthlyRecordDetails(records) {
+    function renderMonthlyRecordDetails(records, reportDates) {
       const body = document.getElementById('monthlyRecordsBody');
       if (!body) return;
       body.replaceChildren();
-      if (!records.length) {
-        const row = document.createElement('tr');
-        const cell = document.createElement('td');
-        cell.colSpan = 6;
-        cell.className = 'p-5 text-center text-slate-400';
-        cell.textContent = 'No records available to correct for this month.';
-        row.append(cell);
-        body.append(row);
-        return;
-      }
+      const showActions = document.getElementById('toggleRawAttendanceButton')?.dataset.showing === 'true';
+      const recordsByDate = new Map();
       records.forEach((record) => {
-        const row = document.createElement('tr');
-        [record.date || '-', record.fullName || 'Unknown user', record.userId || '-', record.checkInTime || '-', record.checkOutTime || 'Not checked out'].forEach((value) => {
-          const cell = document.createElement('td');
-          cell.className = 'p-3';
-          cell.textContent = value;
-          row.append(cell);
-        });
-        const actionCell = document.createElement('td');
-        actionCell.className = 'p-3 text-right';
-        if (isCurrentUserAdmin()) {
-          const editButton = document.createElement('button');
-          editButton.type = 'button';
-          editButton.className = 'text-brand-400 hover:underline';
-          editButton.textContent = 'Edit / Delete';
-          editButton.onclick = () => window.openAttendanceEditor(record._id);
-          actionCell.append(editButton);
+        const date = record.date || 'Unknown date';
+        if (!recordsByDate.has(date)) recordsByDate.set(date, []);
+        recordsByDate.get(date).push(record);
+      });
+      reportDates.forEach((date) => {
+        const dayRecords = (recordsByDate.get(date) || []).sort((a, b) => (a.fullName || '').localeCompare(b.fullName || ''));
+        if (!dayRecords.length) {
+          const row = document.createElement('tr');
+          const dateCell = document.createElement('td');
+          dateCell.className = 'p-3 whitespace-nowrap';
+          dateCell.textContent = date;
+          const statusCell = document.createElement('td');
+          statusCell.className = 'p-3 whitespace-nowrap text-slate-500';
+          statusCell.textContent = 'No scans';
+          const emptyCell = document.createElement('td');
+          emptyCell.colSpan = 5;
+          emptyCell.className = 'p-3 text-slate-500';
+          emptyCell.textContent = 'No attendance records';
+          row.append(dateCell, statusCell, emptyCell);
+          body.append(row);
+          return;
         }
-        row.append(actionCell);
-        body.append(row);
+        dayRecords.forEach((record, index) => {
+          const row = document.createElement('tr');
+          if (index === 0) {
+            const dateCell = document.createElement('td');
+            dateCell.className = 'p-3 whitespace-nowrap';
+            dateCell.rowSpan = dayRecords.length;
+            dateCell.textContent = date;
+            const statusCell = document.createElement('td');
+            statusCell.className = 'p-3 whitespace-nowrap text-emerald-400';
+            statusCell.rowSpan = dayRecords.length;
+            statusCell.textContent = 'Scanned (' + dayRecords.length + ')';
+            row.append(dateCell, statusCell);
+          }
+          [record.fullName || 'Unknown user', record.userId || 'N/A', record.checkInTime || 'No check-in', record.checkOutTime || 'Not checked out'].forEach((value) => {
+            const cell = document.createElement('td');
+            cell.className = 'p-3';
+            cell.textContent = value;
+            row.append(cell);
+          });
+          const actionsCell = document.createElement('td');
+          actionsCell.className = 'p-3 report-original-action whitespace-nowrap' + (showActions ? '' : ' hidden');
+          if (isCurrentUserAdmin()) {
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'text-brand-400 hover:underline mr-3';
+            editButton.textContent = 'Edit';
+            editButton.setAttribute('aria-label', 'Edit attendance for ' + (record.fullName || 'user') + ' on ' + date);
+            editButton.onclick = () => window.openAttendanceEditor(record._id);
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'text-rose-400 hover:underline';
+            deleteButton.textContent = 'Delete';
+            deleteButton.setAttribute('aria-label', 'Delete attendance for ' + (record.fullName || 'user') + ' on ' + date);
+            deleteButton.onclick = () => {
+              document.getElementById('attendanceRecordId').value = record._id;
+              window.deleteAttendanceCorrection();
+            };
+            actionsCell.append(editButton, deleteButton);
+          }
+          row.append(actionsCell);
+          body.append(row);
+        });
       });
     }
 
+    let reportPeriod = 'month';
     const getBangkokMonth = () => new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit'
     }).format(new Date());
+    const getBangkokDate = () => new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(new Date());
+
+    function timeToMinutes(value) {
+      const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+      if (!match) return Number.POSITIVE_INFINITY;
+      let hours = Number(match[1]);
+      if (match[3]) hours = (hours % 12) + (match[3].toUpperCase() === 'PM' ? 12 : 0);
+      return hours * 60 + Number(match[2]);
+    }
+
+    function toggleRawAttendanceData() {
+      const button = document.getElementById('toggleRawAttendanceButton');
+      const showActions = button.dataset.showing !== 'true';
+      button.dataset.showing = String(showActions);
+      document.querySelectorAll('.report-original-action').forEach((element) => element.classList.toggle('hidden', !showActions));
+      button.textContent = showActions ? 'Hide original data' : 'Show original data';
+    }
+
+    function searchReportById() {
+      loadMonthlyReport();
+    }
+
+    function initializeReportFilters() {
+      const now = new Date();
+      document.getElementById('reportDate').value = getBangkokDate();
+      document.getElementById('reportMonth').value = getBangkokMonth();
+      const yearSelect = document.getElementById('reportYear');
+      const currentYear = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Bangkok', year: 'numeric' }).format(now));
+      for (let year = currentYear; year >= currentYear - 5; year -= 1) {
+        const option = document.createElement('option');
+        option.value = String(year);
+        option.textContent = String(year);
+        yearSelect.append(option);
+      }
+      selectReportPeriod('month');
+    }
+
+    function selectReportPeriod(period) {
+      reportPeriod = ['day', 'year'].includes(period) ? period : 'month';
+      ['day', 'month', 'year'].forEach((item) => {
+        const button = document.getElementById('report' + item[0].toUpperCase() + item.slice(1) + 'Btn');
+        button.className = 'px-3 py-2 rounded-lg text-xs font-semibold ' + (reportPeriod === item ? 'bg-brand-600 text-white' : 'text-slate-400');
+      });
+      document.getElementById('reportDateLabel').classList.toggle('hidden', reportPeriod !== 'day');
+      document.getElementById('reportMonthLabel').classList.toggle('hidden', reportPeriod !== 'month');
+      document.getElementById('reportYearLabel').classList.toggle('hidden', reportPeriod !== 'year');
+      loadMonthlyReport();
+    }
 
     async function loadMonthlyReport() {
       const monthInput = document.getElementById('reportMonth');
       const status = document.getElementById('reportStatus');
-      const body = document.getElementById('monthlyReportBody');
-      if (!monthInput || !body) return;
+      if (!monthInput) return;
       if (!monthInput.value) monthInput.value = getBangkokMonth();
-      status.textContent = 'Loading monthly attendance...';
+      status.textContent = 'Loading attendance report...';
       try {
-        const response = await fetch(window.apiUrl('/api/attendance/month?month=' + encodeURIComponent(monthInput.value)), {
-          headers: authHeaders(), cache: 'no-store'
-        });
-        const records = await readApiResponse(response);
-        if (!response.ok) throw new Error(records.message || 'Could not load monthly report.');
-        const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' })
-          .format(new Date(monthInput.value + '-01T12:00:00+07:00'));
-        document.getElementById('reportTitle').textContent = 'Monthly Attendance Report - ' + monthLabel;
-        window.attendanceRecordCache = new Map(records.map((record) => [record._id, record]));
-        renderMonthlyRecordDetails(records);
+        let records = [];
+        let reportLabel = '';
+        let reportDates = [];
+        if (reportPeriod === 'day') {
+          const date = document.getElementById('reportDate').value || getBangkokDate();
+          const response = await fetch(window.apiUrl('/api/attendance/month?month=' + encodeURIComponent(date.slice(0, 7))), { headers: authHeaders(), cache: 'no-store' });
+          records = await readApiResponse(response);
+          if (!response.ok) throw new Error(records.message || 'Could not load daily report.');
+          records = records.filter((record) => record.date === date);
+          reportLabel = date;
+          reportDates = [date];
+        } else if (reportPeriod === 'month') {
+          const response = await fetch(window.apiUrl('/api/attendance/month?month=' + encodeURIComponent(monthInput.value)), { headers: authHeaders(), cache: 'no-store' });
+          records = await readApiResponse(response);
+          if (!response.ok) throw new Error(records.message || 'Could not load monthly report.');
+          reportLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' }).format(new Date(monthInput.value + '-01T12:00:00+07:00'));
+          const [year, month] = monthInput.value.split('-').map(Number);
+          const daysInMonth = new Date(year, month, 0).getDate();
+          reportDates = Array.from({ length: daysInMonth }, (_, index) => monthInput.value + '-' + String(index + 1).padStart(2, '0'));
+        } else {
+          const year = document.getElementById('reportYear').value;
+          const months = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'));
+          const monthResults = await Promise.all(months.map(async (month) => {
+            const response = await fetch(window.apiUrl('/api/attendance/month?month=' + year + '-' + month), { headers: authHeaders(), cache: 'no-store' });
+            const data = await readApiResponse(response);
+            if (!response.ok) throw new Error(data.message || 'Could not load yearly report.');
+            return data;
+          }));
+          records = monthResults.flat();
+          reportLabel = year;
+          const daysInYear = new Date(Number(year), 1, 29).getMonth() === 1 ? 366 : 365;
+          reportDates = Array.from({ length: daysInYear }, (_, index) => {
+            const date = new Date(Date.UTC(Number(year), 0, index + 1));
+            return date.toISOString().slice(0, 10);
+          });
+        }
+        const searchId = document.getElementById('reportSearchId').value.trim();
+        if (searchId) {
+          const normalizedSearchId = searchId.toLowerCase();
+          records = records.filter((record) => String(record.userId || '').trim().toLowerCase().includes(normalizedSearchId));
+        }
+        document.getElementById('reportTitle').textContent = (reportPeriod === 'day' ? 'Daily' : reportPeriod === 'month' ? 'Monthly' : 'Yearly') + ' Attendance Report - ' + reportLabel;
+        window.attendanceRecordCache = new Map(records.map((record) => [String(record._id), record]));
+        renderMonthlyRecordDetails(records, reportDates);
         const grouped = new Map();
         records.forEach((record) => {
           const key = String(record.userId || record.user || record.fullName || 'unknown');
@@ -1092,28 +1436,10 @@
         const reportUsers = [...grouped.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
         const attendanceDays = reportUsers.reduce((total, user) => total + user.dates.size, 0);
         document.getElementById('reportTotals').textContent = reportUsers.length + ' users attended; ' + attendanceDays + ' total attendance days';
-        body.replaceChildren();
-        if (!reportUsers.length) {
-          const row = document.createElement('tr');
-          const cell = document.createElement('td');
-          cell.colSpan = 4;
-          cell.className = 'p-5 text-center text-slate-400';
-          cell.textContent = 'No attendance records for this month.';
-          row.append(cell);
-          body.append(row);
-        } else {
-          reportUsers.forEach((user) => {
-            const row = document.createElement('tr');
-            [user.fullName, user.userId, String(user.dates.size), [...user.dates].sort().join(', ')].forEach((value) => {
-              const cell = document.createElement('td');
-              cell.className = 'p-3';
-              cell.textContent = value;
-              row.append(cell);
-            });
-            body.append(row);
-          });
-        }
-        status.textContent = 'Report loaded for ' + monthLabel + '.';
+        document.getElementById('reportTotals').textContent = (searchId ? 'User ID ' + searchId + ': ' : '') + records.length + ' attendance records; ' + reportUsers.length + ' users; ' + attendanceDays + ' user-days.';
+        status.textContent = searchId && !records.length
+          ? 'No scans found for ID ' + searchId + ' in ' + reportLabel + '.'
+          : 'Report loaded for ' + reportLabel + (searchId ? ' filtered by ID ' + searchId : '') + '.';
       } catch (error) {
         document.getElementById('reportTotals').textContent = 'No report data is available.';
         const details = document.getElementById('monthlyRecordsBody');
@@ -1125,6 +1451,7 @@
     setInterval(fetchLiveAttendance, 3000);
 
     document.addEventListener('DOMContentLoaded', () => {
+      initializeReportFilters();
       fetchLiveAttendance();
     });
   </script>

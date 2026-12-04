@@ -4,10 +4,10 @@ const { checkIn, checkOut, getAttendanceHistory, getTodayAttendance, getMonthlyA
 const { protect, adminOnly } = require('../middleware/authMiddleware');
 const { updateAttendance, deleteAttendance } = require('./attendanceCorrectionController');
 
-router.get('/today', protect, adminOnly, getTodayAttendance);
+router.get('/today', protect, getTodayAttendance);
 router.get('/month', protect, adminOnly, getMonthlyAttendance);
 router.get('/analytics', protect, getAttendanceAnalytics);
-router.get('/daily-qr', getDailyQRCode);
+router.get('/daily-qr', protect, adminOnly, getDailyQRCode);
 router.get('/geofence', protect, getGeofence);
 router.put('/geofence', protect, adminOnly, saveGeofence);
 router.post('/checkin', protect, checkIn);

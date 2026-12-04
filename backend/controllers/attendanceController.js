@@ -28,12 +28,43 @@ const distanceInMeters = (a, b) => {
   return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 };
 
+const isInsidePolygon = (point, polygon) => {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    const crosses = ((a.longitude > point.longitude) !== (b.longitude > point.longitude)) &&
+      (point.latitude < (b.latitude - a.latitude) * (point.longitude - a.longitude) / (b.longitude - a.longitude) + a.latitude);
+    if (crosses) inside = !inside;
+  }
+  return inside;
+};
+
+const normalizePolygon = (polygon) => {
+  if (Array.isArray(polygon)) return polygon;
+  if (polygon && typeof polygon === 'object') {
+    return Object.keys(polygon)
+      .filter((key) => /^\d+$/.test(key))
+      .sort((a, b) => Number(a) - Number(b))
+      .map((key) => polygon[key]);
+  }
+  return null;
+};
+
 const verifyGeofence = async (body) => {
   const location = validateCoordinates(body);
   if (!location) return { error: 'Location is required. Enable device location and try again.' };
   const config = await readGeofence();
-  if (!config || !Number.isFinite(Number(config.latitude)) || !Number.isFinite(Number(config.longitude)) || !Number.isFinite(Number(config.radius))) {
+  const storedPolygon = normalizePolygon(config?.polygon);
+  if (!config || (!storedPolygon &&
+      (!Number.isFinite(Number(config.latitude)) || !Number.isFinite(Number(config.longitude)) || !Number.isFinite(Number(config.radius))))) {
     return { error: 'Attendance location has not been configured by an admin.' };
+  }
+  if (storedPolygon && storedPolygon.length >= 3) {
+    const polygon = storedPolygon.map((point) => ({ latitude: Number(point.latitude), longitude: Number(point.longitude) }));
+    if (location.accuracy > Number(config.radius || 500)) return { error: 'Location accuracy is too low. Please try again outdoors or with better GPS signal.' };
+    if (!isInsidePolygon(location, polygon)) return { error: 'You are outside the allowed attendance boundary.' };
+    return { location: { ...location, distance: 0, verifiedAt: new Date().toISOString() } };
   }
   const center = { latitude: Number(config.latitude), longitude: Number(config.longitude) };
   const distance = distanceInMeters(center, location);
@@ -44,7 +75,12 @@ const verifyGeofence = async (body) => {
 
 exports.getGeofence = async (_req, res) => {
   try {
-    return res.set('Cache-Control', 'no-store').json(await readGeofence());
+    const config = await readGeofence();
+    if (!config) return res.set('Cache-Control', 'no-store').json(null);
+    return res.set('Cache-Control', 'no-store').json({
+      ...config,
+      polygon: normalizePolygon(config.polygon)
+    });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -54,15 +90,29 @@ exports.saveGeofence = async (req, res) => {
   const latitude = Number(req.body.latitude);
   const longitude = Number(req.body.longitude);
   const radius = Number(req.body.radius);
+  const polygon = req.body.polygon;
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
       !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
       !Number.isFinite(radius) || radius < 1 || radius > 50000) {
     return res.status(400).json({ message: 'Enter valid coordinates and a radius between 1 and 50000 meters.' });
   }
+  if (polygon != null && (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 500 || polygon.some((point) =>
+    !Number.isFinite(Number(point.latitude)) || Number(point.latitude) < -90 || Number(point.latitude) > 90 ||
+    !Number.isFinite(Number(point.longitude)) || Number(point.longitude) < -180 || Number(point.longitude) > 180))) {
+    return res.status(400).json({ message: 'A boundary must contain between 3 and 500 valid map points.' });
+  }
   try {
-    const config = { latitude, longitude, radius, updatedAt: new Date().toISOString(), updatedBy: req.user.id };
+    // Realtime Database can return numeric arrays as objects. Store the points
+    // with explicit numeric keys and normalize on reads to preserve every vertex.
+    const storedPoints = polygon ? Object.fromEntries(polygon.map((point, index) => [String(index), point])) : null;
+    const config = { latitude, longitude, radius, ...(storedPoints ? { polygon: storedPoints } : {}), updatedAt: new Date().toISOString(), updatedBy: req.user.id };
     await geofenceRef().set(config);
-    return res.json(config);
+    const persisted = await readGeofence();
+    const persistedPolygon = normalizePolygon(persisted?.polygon);
+    if (polygon && (!persistedPolygon || persistedPolygon.length !== polygon.length)) {
+      return res.status(500).json({ message: 'The boundary was not fully confirmed in storage. Please retry.' });
+    }
+    return res.json({ ...persisted, polygon: persistedPolygon });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -164,19 +214,23 @@ exports.getAttendanceHistory = async (req, res) => {
   }
 };
 
-exports.getTodayAttendance = async (_req, res) => {
+exports.getTodayAttendance = async (req, res) => {
   try {
     const today = getBangkokDate(new Date());
     const [records, users] = await Promise.all([Attendance.findForDate(today), User.findAll()]);
+    const currentUser = users.find((user) => String(user._id) === String(req.user.id));
     const usersById = new Map(users.map((user) => [String(user._id), user]));
     const usersByUserId = new Map(users.filter((user) => user.userId).map((user) => [String(user.userId), user]));
-    const logs = records.map((record) => {
+    const logs = records.filter((record) => req.user.role === 'admin'
+      || String(record.user || '') === String(req.user.id)
+      || Boolean(currentUser?.userId && String(record.userId || '') === String(currentUser.userId))).map((record) => {
       const recordUser = String(record.user || '');
       const user = usersById.get(recordUser) || usersByUserId.get(String(record.userId || recordUser)) || {};
       return {
         ...record,
         fullName: user.name || user.fullName || 'Unknown user',
-        userId: user.userId || record.userId || recordUser
+        userId: user.userId || record.userId || recordUser,
+        role: user.role || 'employee'
       };
     });
     return res.set('Cache-Control', 'no-store').json(logs);
@@ -241,6 +295,17 @@ exports.getAttendanceAnalytics = async (req, res) => {
       isAdmin ? User.findAll() : User.findById(req.user.id).then((user) => user ? [user] : []),
       period === 'month' ? Attendance.findForMonth(value) : Attendance.findForYear(value)
     ]);
+    const usersByIdentity = new Map();
+    users.filter((user) => isAdmin ? user.role !== 'admin' : String(user._id) === String(req.user.id))
+      .forEach((user) => {
+        const identity = String(user.userId || user._id);
+        if (!usersByIdentity.has(identity)) usersByIdentity.set(identity, { ...user, attendanceIds: [] });
+        const groupedUser = usersByIdentity.get(identity);
+        [user._id, user.userId].filter(Boolean).forEach((id) => {
+          if (!groupedUser.attendanceIds.includes(String(id))) groupedUser.attendanceIds.push(String(id));
+        });
+      });
+    const analyticsUsers = [...usersByIdentity.values()];
     const today = getBangkokDate(new Date());
     const rangeStart = period === 'month' ? `${value}-01` : `${value}-01-01`;
     let rangeEnd = `${value}-12-31`;
@@ -268,8 +333,8 @@ exports.getAttendanceAnalytics = async (req, res) => {
       if (!logsByUser.has(key)) logsByUser.set(key, []);
       logsByUser.get(key).push(record);
     });
-    const results = users.filter((user) => isAdmin ? user.role !== 'admin' : String(user._id) === String(req.user.id)).map((user) => {
-      const logs = logsByUser.get(String(user._id)) || logsByUser.get(String(user.userId)) || [];
+    const results = analyticsUsers.map((user) => {
+      const logs = user.attendanceIds.flatMap((id) => logsByUser.get(id) || []);
       const createdDate = user.createdAt && !Number.isNaN(new Date(user.createdAt).getTime())
         ? getBangkokDate(new Date(user.createdAt)) : rangeStart;
       const userPeriodStart = createdDate > rangeStart ? createdDate : rangeStart;

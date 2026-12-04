@@ -4,6 +4,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const token = localStorage.getItem('token');
   const userJson = localStorage.getItem('user');
+  if (token && userJson) {
+    try {
+      const user = JSON.parse(userJson);
+      const isAdmin = String(user.role || '').toLowerCase() === 'admin';
+      if (isAdmin) {
+        const scannerCard = document.getElementById('attendanceScannerCard');
+        const qrFileUpload = document.getElementById('qrFileUpload');
+        if (scannerCard) scannerCard.hidden = true;
+        if (qrFileUpload) qrFileUpload.hidden = true;
+      }
+      const dashboardOption = document.getElementById('analyticsDashboardOption');
+      const portalOption = document.getElementById('adminPortalOption');
+      const kioskOption = document.getElementById('kioskPortalOption');
+      if (dashboardOption) dashboardOption.hidden = isAdmin;
+      if (portalOption) portalOption.hidden = !isAdmin;
+      if (kioskOption) kioskOption.hidden = !isAdmin;
+    } catch (err) {
+      console.error('Error reading role for navigation:', err);
+    }
+  }
 
   if (!token) {
     // បើគ្មាន Token ទេ បង្ហាញផ្ទាំង Auth Modal បង្ខំឱ្យ Login / Register
