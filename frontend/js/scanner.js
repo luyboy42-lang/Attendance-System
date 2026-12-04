@@ -1,6 +1,20 @@
 ﻿// Scanner helper module
 let html5QrCode = null;
 let scanRequestPending = false;
+let candidateQrText = '';
+let candidateQrCount = 0;
+let candidateQrFirstSeenAt = 0;
+let candidateQrLastSeenAt = 0;
+const QR_CONFIRMATION_MS = 1000;
+const QR_CONFIRMATION_COUNT = 3;
+
+function resetQrCandidate() {
+    candidateQrText = '';
+    candidateQrCount = 0;
+    candidateQrFirstSeenAt = 0;
+    candidateQrLastSeenAt = 0;
+}
+
 function showScanResult(state, message) {
     const el = document.getElementById('scanResult');
     if (!el) return;
@@ -37,6 +51,7 @@ function activateCamera(type) {
 }
 
 function startAttendanceCamera() {
+    resetQrCandidate();
     const feed = document.getElementById('simulatedCamFeed');
     if (feed) {
         feed.style.opacity = '0';
@@ -52,6 +67,22 @@ function startAttendanceCamera() {
         { fps: 10, qrbox: (width, height) => { const size = Math.min(420, Math.floor(Math.min(width, height) * 0.78)); return { width: size, height: size }; } },
         (decodedText, decodedResult) => {
             if (scanRequestPending) return;
+
+            const now = Date.now();
+            if (decodedText !== candidateQrText || now - candidateQrLastSeenAt > 1000) {
+                candidateQrText = decodedText;
+                candidateQrCount = 0;
+                candidateQrFirstSeenAt = now;
+            }
+            candidateQrCount += 1;
+            candidateQrLastSeenAt = now;
+
+            if (candidateQrCount === 1) {
+                showScanResult('scanning', 'កំពុងផ្ទៀងផ្ទាត់ QR… សូមរក្សាទូរស័ព្ទឱ្យនៅនឹង និងដាក់ QR ក្នុងប្រអប់ស្កេន។');
+            }
+
+            if (candidateQrCount < QR_CONFIRMATION_COUNT || now - candidateQrFirstSeenAt < QR_CONFIRMATION_MS) return;
+
             scanRequestPending = true;
             handleScanSuccess(decodedText, currentScanType);
         },
@@ -167,7 +198,7 @@ async function handleAttendanceScan(qrCodeData, type = 'checkin') {
     } else {
       const recordedTime = type === 'checkin' ? data.checkInTime : data.checkOutTime;
       showScanResult('success', `ស្កេនបានជោគជ័យ! ${type === 'checkin' ? 'ចូល' : 'ចេញ'} ម៉ោង ${recordedTime || 'បានកត់ត្រា'}`); scanRequestPending = false;
-      setTimeout(() => location.reload(), 1800);
+      setTimeout(() => location.reload(), 3500);
     }
   } catch (err) {
     console.error('Error handling scan:', err);
