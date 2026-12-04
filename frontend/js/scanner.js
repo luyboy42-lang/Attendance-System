@@ -52,6 +52,7 @@ function activateCamera(type) {
 
 function startAttendanceCamera() {
     resetQrCandidate();
+    showScanResult('scanning', 'GPS បានរកឃើញហើយ។ កំពុងស្វែងរក QR Code… សូមដាក់ QR ក្នុងប្រអប់ស្កេន។');
     const feed = document.getElementById('simulatedCamFeed');
     if (feed) {
         feed.style.opacity = '0';
@@ -96,6 +97,7 @@ function startAttendanceCamera() {
 }
 
 function handleScanSuccess(qrData, scanType) {
+    showScanResult('location', 'បានផ្ទៀងផ្ទាត់ QR ហើយ។ កំពុងពិនិត្យទីតាំង GPS ដើម្បីកត់ត្រាវត្តមាន…');
     if (html5QrCode && html5QrCode.isScanning) {
         html5QrCode.stop().then(() => {
             const feed = document.getElementById('simulatedCamFeed');
