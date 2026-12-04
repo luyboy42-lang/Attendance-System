@@ -24,6 +24,69 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Keep the main layouts comfortable on narrow phone screens. */
+html,
+body {
+  min-width: 320px;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  body {
+    overflow-x: hidden;
+  }
+
+  header > div {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  header > div > :first-child {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  header > div > :last-child {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  header select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  main {
+    min-width: 0;
+  }
+
+  main .glass-panel {
+    min-width: 0;
+  }
+
+  #attendanceScannerCard > div:has(> #reader) {
+    height: min(58svh, 26rem);
+    min-height: 15rem;
+  }
+
+  #authModal > div {
+    padding: 1.25rem;
+  }
+
+  #kioskQrCanvas img,
+  #kioskQrCanvas canvas {
+    width: min(200px, 62vw) !important;
+    height: min(200px, 62vw) !important;
+  }
+
+  button,
+  select,
+  input {
+    max-width: 100%;
+  }
+}
+
 .scan-frame {
   position: relative;
   width: min(72vw, 20rem);
